@@ -120,6 +120,45 @@ says `SUBSCRIPTION_REQUIRED` and gives the billing link. Over the monthly allowa
 and billed per file. It does not use Document Anchoring quota, and reading, downloading, verifying and
 deleting records never need a plan.
 
+## EU Digital Identity (EUDI Wallet)
+
+Ask the user's EU Digital Identity Wallet for a credential (OpenID4VP 1.0, HAIP): TrustBeat runs the
+protocol and checks signature, issuer trust and revocation, and you get verified claims or a failure reason.
+
+> **Pilot.** TrustBeat signs its requests with a development certificate until it holds an EUDI
+> relying-party access certificate, so production wallets do not accept them yet. Use it with the EU
+> reference wallet and test credentials.
+
+```go
+// Cross-device: show the link as a QR code, then wait for the wallet (sessions last 5 minutes).
+session, err := client.CreateIdentitySession(ctx, []string{"SD_JWT_VC"},
+	&trustbeat.IdentitySessionOptions{Claims: []string{"given_name", "family_name", "birthdate"}})
+if err != nil {
+	log.Fatal(err)
+}
+showQR(session.QRCodePayload)
+result, err := client.IdentitySessionWait(ctx, session.ID, "", nil)
+if err != nil {
+	log.Fatal(err)
+}
+if result.Verified() {
+	fmt.Println(result.Result.Claims["given_name"])
+} else {
+	fmt.Println(result.State, result.Result.Reason) // e.g. FAILED WALLET_ERROR (the user declined)
+}
+
+// Same-device (recommended): open the link on the phone; the wallet returns the user to your page
+// with #response_code=… — pass it to read the result.
+s2, _ := client.CreateIdentitySession(ctx, []string{"SD_JWT_VC"},
+	&trustbeat.IdentitySessionOptions{RedirectURI: "https://shop.example/identity/done"})
+r2, _ := client.GetIdentitySession(ctx, s2.ID, codeFromRedirect)
+```
+
+Credential types: `SD_JWT_VC` (EUDI PID as SD-JWT VC), `PID_MDOC` (PID as ISO mdoc), `MDL_CBOR`
+(mobile driving licence), `JWT_VC`. Claims are typed: `address` is an object, `nationalities` a list.
+A completed same-device session read without its response code is an error with code
+`response_code_required` (HTTP 403).
+
 ## Webhooks
 
 If your account has a webhook secret configured, every delivery is signed with
